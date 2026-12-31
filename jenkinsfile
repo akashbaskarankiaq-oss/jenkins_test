@@ -1,21 +1,49 @@
 pipeline {
     agent any
 
+    options {
+        timestamps()
+    }
+
     stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
         stage('Build') {
             steps {
-                sh 'echo "Building..."'
+                sh '''
+                    echo "Building project on ${NODE_NAME}..."
+                    mkdir -p build_output
+                    echo "Build date: $(date)" > build_output/build-info.txt
+                    echo "Commit: ${GIT_COMMIT:-local}" >> build_output/build-info.txt
+                    tar -czf artifact.tar.gz -C build_output .
+                '''
             }
         }
+
         stage('Test') {
             steps {
-                sh 'echo "Testing..."'
+                sh '''
+                    echo "Running tests..."
+                    test -s artifact.tar.gz
+                '''
             }
         }
-        stage('Deploy') {
-            steps {
-                sh 'echo "Deploying..."'
-            }
+    }
+
+    post {
+        success {
+            archiveArtifacts artifacts: 'artifact.tar.gz, build_output/*.txt', fingerprint: true
+            echo "Pipeline succeeded and artifacts were archived."
+        }
+        failure {
+            echo "Pipeline failed. Check Console Output and Build History."
+        }
+        always {
+            echo "Finished build #${BUILD_NUMBER} with status: ${currentBuild.currentResult}"
         }
     }
 }
